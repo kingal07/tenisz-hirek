@@ -349,6 +349,10 @@ function start() {
 
   function roundHu(r) {
     const s = String(r || '');
+    // World Team Tennis-szettek ("Men's No. 1 singles", "Mixed doubles")
+    const wtt = s.match(/^(men|women)'s (?:no\.? ?(\d) )?(singles|doubles)$/i);
+    if (wtt) return `${/^women/i.test(wtt[1]) ? 'Női' : 'Férfi'} ${/singles/i.test(wtt[3]) ? 'egyes' : 'páros'}${wtt[2] ? ` (${wtt[2]}.)` : ''}`;
+    if (/^mixed doubles$/i.test(s)) return 'Vegyes páros';
     const map = [[/^final$/i, 'Döntő'], [/semi/i, 'Elődöntő'], [/quarter/i, 'Negyeddöntő'], [/round of 16/i, 'Nyolcaddöntő'],
       [/group/i, 'Csoportkör'], [/qualif/i, 'Selejtező'], [/(\d+)\w*\s*round|round\s*(\d+)/i, null]];
     for (const [re, hu] of map) {
@@ -372,7 +376,7 @@ function start() {
     };
     const head = m.allapot === 'elo'
       ? `<span><span class="live">ÉLŐ</span> ${esc(m.kor)}</span><a class="live-link" href="${EXT}" target="_blank" rel="noopener">Élő eredmény →</a>`
-      : `<span>${esc(m.kor)} · ${esc(mKatName[m.kat] || '')}</span><span>${timeHu(m.datum)}${m.megjegyzes ? ' · ' + esc(m.megjegyzes) : ''}</span>`;
+      : `<span>${esc(m.kor)}${/egyes|páros/.test(m.kor) ? '' : ' · ' + esc(mKatName[m.kat] || '')}</span><span>${m.csak_datum ? fmtDay(m.datum.slice(0, 10)) : timeHu(m.datum)}${m.megjegyzes ? ' · ' + esc(m.megjegyzes) : ''}</span>`;
     return `<div class="match"><div class="mh">${head}</div>${p(m.j1, true)}${p(m.j2, false)}</div>`;
   }
 

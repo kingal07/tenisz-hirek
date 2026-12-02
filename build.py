@@ -595,7 +595,7 @@ def parse_tie_box(tpl, comp):
         out.append({
             "tura": comp.get("tura", ""), "verseny": comp["nev"], "szint": "Csapat", "kat": kat,
             "kor": wiki_heading_before(comp["_text"], comp["_pos"], r"final|round|group|qualif|play-off|tie"),
-            "datum": (d or NOW).isoformat(), "allapot": "vege", "megjegyzes": tie,
+            "datum": (d or NOW).isoformat(), "csak_datum": True, "allapot": "vege", "megjegyzes": tie,
             "ered": "", "vid": comp.get("verseny_lista_nev", ""), "ext": comp.get("link", ""),
             "j1": {"nev": " / ".join(p1), "orszag": t1, "gyoztes": w1 > 0},
             "j2": {"nev": " / ".join(p2), "orszag": t2, "gyoztes": w1 < 0},
@@ -636,7 +636,7 @@ def parse_wtt(text, comp):
                    ("noi" if "women" in ev else "ferfi") + ("_paros" if "doubles" in ev else ""))
             out.append({
                 "tura": comp.get("tura", ""), "verseny": comp["nev"], "szint": "Csapat", "kat": kat,
-                "kor": event, "datum": d.isoformat(), "allapot": "vege", "megjegyzes": f"{away} @ {home}",
+                "kor": event, "datum": d.isoformat(), "csak_datum": True, "allapot": "vege", "megjegyzes": f"{away} @ {home}",
                 "ered": "", "vid": comp.get("verseny_lista_nev", ""), "ext": comp.get("link", ""),
                 "j1": {"nev": a, "orszag": away, "gyoztes": x > y},
                 "j2": {"nev": b, "orszag": home, "gyoztes": y > x},
