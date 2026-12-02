@@ -27,6 +27,8 @@ NOW = datetime.now(timezone.utc)
 
 
 FETCH_FAILS = {}  # host -> [hibák száma, utolsó hiba]
+GLOBAL_SKIP = []  # minden forrásra érvényes címrészletek (forrasok.json: kizart_cimek)
+TENNIS_KW = None  # tenisz-kulcsszavak (a vegyes témájú forrásokhoz: "csak_tenisz": true)
 
 
 def fetch(url, tries=3):
@@ -164,7 +166,7 @@ def news_feed_items(src, max_age, incremental=False):
 def is_article(src, title, desc="", skip_titles=()):
     """Forrásonkénti szűrők (forrasok.json): kizart (címrészlet), min_szavak, kizart_minta (regex), kizart_leiras."""
     low = title.lower()
-    if any(s.lower() in low for s in list(skip_titles) + src.get("kizart", [])):
+    if any(s.lower() in low for s in list(skip_titles) + GLOBAL_SKIP + src.get("kizart", [])):
         return False
     if len(title.split()) < src.get("min_szavak", 0):
         return False
@@ -173,6 +175,8 @@ def is_article(src, title, desc="", skip_titles=()):
     if desc and any(s.lower() in desc.lower() for s in src.get("kizart_leiras", [])):
         return False
     if src.get("nyelv") == "en" and looks_foreign(title):
+        return False
+    if src.get("csak_tenisz") and TENNIS_KW and not TENNIS_KW.search(title + " " + (desc or "")):
         return False
     return True
 
@@ -199,15 +203,18 @@ def get_news(src, max_age, skip_titles=(), prev=None):
             continue
         if any(s.lower() in it["cim"].lower() for s in list(skip_titles) + src.get("kizart", [])):
             continue  # pl. szerzői vagy gyűjtőoldalak, nem cikkek
-        cim_tiszta = re.sub(r"\s+-\s+[^-]+$", "", it["cim"]) if "google_news" in src else it["cim"]
-        if not is_article(src, cim_tiszta, it.get("kivonat", "")):
-            continue  # pl. csak egy játékosnév (profiloldal)
         cim = it["cim"]
         if "google_news" in src:
-            # A Google Hírek a cím végére teszi a forrást (" - ATP Tour"), és a kivonata csak egy link.
-            if it["forras_nev"] and cim.endswith(" - " + it["forras_nev"]):
+            # A Google Hírek a cím végére teszi a forrást (" - ATP Tour"); ha az oldal saját címe is így végződik,
+            # kétszer szerepel, ezért ismételten levágjuk. A kivonat itt csak egy link, nem kell.
+            if not it["forras_nev"]:
+                m = re.search(r"\s+-\s+([^-]+)$", cim)
+                it["forras_nev"] = m.group(1) if m else ""
+            while it["forras_nev"] and cim.endswith(" - " + it["forras_nev"]):
                 cim = cim[: -len(it["forras_nev"]) - 3]
             it["kivonat"] = ""
+        if not is_article(src, cim, it.get("kivonat", "")):
+            continue  # pl. csak egy játékosnév (profiloldal)
         out.append({
             "tipus": "hir", "forras": src["nev"], "nyelv": src.get("nyelv", ""),
             "cim": cim, "link": it["link"], "datum": it["datum"].isoformat(),
@@ -220,6 +227,39 @@ def get_news(src, max_age, skip_titles=(), prev=None):
             d = parse_date(h.get("datum"))
             if h["link"] not in links and d and d >= NOW - max_age and is_article(src, h["cim"], h.get("kivonat", ""), skip_titles):
                 out.append(h)
+    return out
+
+
+def get_inews(src, max_age, prev):
+    """iNews: más magyar portálok cikkeit gyűjtő oldal. A cikkek dátumát a link tartalmazza
+    (pl. 444.hu/2026/12/02/...); ha nem, az első észlelés ideje számít."""
+    page = fetch(src["inews"]).decode("utf-8", "replace")
+    seen_before = any(h.get("forras") == src["nev"] for h in prev.values())
+    out = []
+    for m in re.finditer(r'<a href="(https?://[^"]+)" data-article-id="\d+"[^>]*>(.*?)</a>', page, flags=re.S):
+        link = html.unescape(m.group(1)).split("?utm_")[0].split("&utm_")[0]
+        block = m.group(2)
+        tm = re.search(r'__title[^>]*>(.*?)</h3>', block, flags=re.S)
+        if not tm:
+            continue
+        cim = clean_text(tm.group(1), 300)
+        dom = re.search(r'art-src__domain[^>]*>([^<]+)<', block)
+        img = re.search(r'<img src="([^"]+)"', block)
+        dm = re.search(r"/(20\d\d)/(\d\d)/(\d\d)/", link)
+        if dm:
+            d = datetime(int(dm.group(1)), int(dm.group(2)), int(dm.group(3)), 12, tzinfo=timezone.utc)
+            d = min(d, NOW)
+        elif link in prev:
+            d = parse_date(prev[link]["datum"])
+        elif seen_before:
+            d = NOW
+        else:
+            continue  # első futás: dátum nélkül nem tudjuk, mennyire régi
+        if not d or d < NOW - max_age or not is_article(src, cim):
+            continue
+        out.append({"tipus": "hir", "forras": src["nev"], "nyelv": src.get("nyelv", "hu"), "cim": cim, "link": link,
+                    "datum": d.isoformat(), "kivonat": f"Forrás: {dom.group(1).strip()}" if dom else "",
+                    "kep": html.unescape(img.group(1)) if img else ""})
     return out
 
 
@@ -429,6 +469,202 @@ def get_matches(tournaments, days=7):
     return uniq
 
 
+# ---------------- Csapatversenyek a Wikipédiáról (Davis Kupa, BJK Kupa, World Team Tennis) ----------------
+
+WIKI_API = "https://en.wikipedia.org/w/api.php?action=parse&prop=wikitext&format=json&formatversion=2&page="
+WIKI_UA = "tenisz-hirek/1.0 (szemelyes teniszhir-gyujto; GitHub Actions)"
+
+
+def wiki_text(page):
+    req = urllib.request.Request(WIKI_API + urllib.parse.quote(page), headers={"User-Agent": WIKI_UA})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.loads(r.read())
+    if "error" in data:
+        return ""  # a lap még nem létezik (pl. egy későbbi forduló)
+    return data["parse"]["wikitext"]
+
+
+def wiki_plain(s):
+    s = re.sub(r"<ref[^>]*/>|<ref[^>]*>.*?</ref>", "", s or "", flags=re.S)
+    s = re.sub(r"\{\{flagicon\|[^}]*\}\}|\{\{flag\|[^}]*\}\}", "", s, flags=re.I)
+    s = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", s)
+    s = re.sub(r"'''?|<[^>]+>", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def wiki_templates(text, name):
+    """A megadott nevű sablonok ({{name ...}}) teljes szövege, a beágyazott sablonokkal együtt."""
+    out, i = [], 0
+    while True:
+        i = text.find("{{" + name, i)
+        if i < 0:
+            return out
+        depth, j = 0, i
+        while j < len(text) - 1:
+            if text.startswith("{{", j):
+                depth, j = depth + 1, j + 2
+                continue
+            if text.startswith("}}", j):
+                depth, j = depth - 1, j + 2
+                if depth == 0:
+                    break
+                continue
+            j += 1
+        out.append((i, text[i:j]))
+        i = j
+
+
+def wiki_params(tpl):
+    """Sablon paraméterei: [(név vagy None, érték)], a beágyazott sablonokat és linkeket egyben hagyva."""
+    body = tpl[2:-2]
+    parts, depth, cur = [], 0, ""
+    k = 0
+    while k < len(body):
+        two = body[k:k + 2]
+        if two in ("{{", "[["):
+            depth += 1; cur += two; k += 2; continue
+        if two in ("}}", "]]"):
+            depth -= 1; cur += two; k += 2; continue
+        if body[k] == "|" and depth == 0:
+            parts.append(cur); cur = ""; k += 1; continue
+        cur += body[k]; k += 1
+    parts.append(cur)
+    res = []
+    for p in parts[1:]:
+        m = re.match(r"\s*([A-Za-z0-9_]+)\s*=(.*)$", p, flags=re.S)
+        res.append((m.group(1), m.group(2).strip()) if m else (None, p.strip()))
+    return res
+
+
+def wiki_heading_before(text, pos, pattern):
+    best = ""
+    for m in re.finditer(r"^={2,4}\s*(.+?)\s*={2,4}\s*$", text[:pos], flags=re.M):
+        if re.search(pattern, m.group(1), flags=re.I):
+            best = m.group(1)
+    return best
+
+
+def set_value(v):
+    """Wikipédia-pontszám: "6" vagy "6.5" (6 játék, a rövidítésben 5 pont) -> (játék, rövidítés)."""
+    v = v.strip()
+    if not re.match(r"^\d+(\.\d+)?$", v):
+        return None
+    if "." in v:
+        g, frac = v.split(".", 1)
+        tb = frac.lstrip("0") or "0"
+        if len(tb) > 2 or int(tb) > 25:  # elírt vagy furcsán kódolt érték (pl. "6.035") -> első számjegy
+            tb = tb[:1]
+        return int(g), int(tb)
+    return int(v), None
+
+
+def parse_tie_box(tpl, comp):
+    """Davis/BJK-párharc ({{Davis Cup Finals box}} és társai) meccsei."""
+    params = wiki_params(tpl)
+    named = {k: v for k, v in params if k}
+    t1, t2 = wiki_plain(named.get("team1", "")), wiki_plain(named.get("team2", ""))
+    d = None
+    try:
+        d = datetime.strptime(wiki_plain(named.get("date", "")).split("–")[-1].strip(), "%d %B %Y").replace(tzinfo=timezone.utc)
+    except ValueError:
+        pass
+    tie = f"{t1} {named.get('score1', '').strip()}–{named.get('score2', '').strip()} {t2}"
+    out = []
+    for key, val in params:
+        if not key or not re.fullmatch(r"R\d", key) or "{{" not in val:
+            continue
+        inner = wiki_params(val[val.index("{{"):].strip())
+        p1 = [wiki_plain(v) for k, v in inner if k in ("T1P1", "T1P2") and wiki_plain(v)]
+        p2 = [wiki_plain(v) for k, v in inner if k in ("T2P1", "T2P2") and wiki_plain(v)]
+        s1, s2, side_ = [], [], 1
+        for k, v in inner:
+            if k and k.startswith("T2"):
+                side_ = 2
+            if k is None and v.strip():
+                sv = set_value(v)
+                if sv:
+                    (s1 if side_ == 1 else s2).append(sv)
+        if not p1 or not p2 or not s1 or len(s1) != len(s2):
+            continue  # még le nem játszott vagy hiányos meccs
+        sets, w1 = [], 0
+        for (a, ta), (b, tb) in zip(s1, s2):
+            sets.append({"a": a, "b": b, "tb": ta if ta is not None else tb})
+            w1 += (a > b) - (b > a)
+        doubles = len(p1) > 1
+        kat = comp["kat"] + ("_paros" if doubles else "")
+        out.append({
+            "tura": comp.get("tura", ""), "verseny": comp["nev"], "szint": "Csapat", "kat": kat,
+            "kor": wiki_heading_before(comp["_text"], comp["_pos"], r"final|round|group|qualif|play-off|tie"),
+            "datum": (d or NOW).isoformat(), "allapot": "vege", "megjegyzes": tie,
+            "ered": "", "vid": comp.get("verseny_lista_nev", ""), "ext": comp.get("link", ""),
+            "j1": {"nev": " / ".join(p1), "orszag": t1, "gyoztes": w1 > 0},
+            "j2": {"nev": " / ".join(p2), "orszag": t2, "gyoztes": w1 < 0},
+            "szettek": sets,
+        })
+    return out
+
+
+def parse_wtt(text, comp):
+    """World Team Tennis: estéként egy táblázat ("December 1, 2026 – A @ B"), soronként egy szett."""
+    out = []
+    for m in re.finditer(r"^!\s*colspan=\"?4\"?[^|]*\|\s*(.+?)\s*$((?:\n(?!\|\}).*)*)", text, flags=re.M):
+        head, body = m.group(1), m.group(2)
+        hm = re.match(r"(.+?\d{4})\s*[–-]\s*(.+?)\s*@\s*(.+?)(?:\s*\(.*\))?$", wiki_plain(head))
+        if not hm:
+            continue
+        try:
+            d = datetime.strptime(hm.group(1).strip(), "%B %d, %Y").replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        away, home = hm.group(2).strip(), hm.group(3).strip()
+        for row in re.findall(r"^\|(?!-|\})(.+)$", body, flags=re.M):
+            cells = [c.strip() for c in row.split("||")]
+            if len(cells) < 4:
+                continue
+            event, a, b, score = wiki_plain(cells[0]), wiki_plain(cells[1]), wiki_plain(cells[2]), cells[3]
+            sm = re.search(r"\[?(\d+)\s*[–-]\s*(\d+)\]?(?:\s*<sup>\((\d+)\s*[–-]\s*(\d+)\)</sup>)?", score)
+            if not sm or not a or not b:
+                continue  # még nem játszották le
+            x, y = int(sm.group(1)), int(sm.group(2))
+            if score.strip().startswith("["):
+                s = {"r": True, "a": x, "b": y}
+            else:
+                tb = min(int(sm.group(3)), int(sm.group(4))) if sm.group(3) else None
+                s = {"a": x, "b": y, "tb": tb}
+            ev = event.lower()
+            kat = ("vegyes" if "mixed" in ev else
+                   ("noi" if "women" in ev else "ferfi") + ("_paros" if "doubles" in ev else ""))
+            out.append({
+                "tura": comp.get("tura", ""), "verseny": comp["nev"], "szint": "Csapat", "kat": kat,
+                "kor": event, "datum": d.isoformat(), "allapot": "vege", "megjegyzes": f"{away} @ {home}",
+                "ered": "", "vid": comp.get("verseny_lista_nev", ""), "ext": comp.get("link", ""),
+                "j1": {"nev": a, "orszag": away, "gyoztes": x > y},
+                "j2": {"nev": b, "orszag": home, "gyoztes": y > x},
+                "szettek": [s],
+            })
+    return out
+
+
+def get_team_matches(comps, days=14):
+    out = []
+    for comp in comps:
+        try:
+            text = wiki_text(comp["lap"])
+        except Exception as e:
+            print(f"Wikipédia ({comp['lap']}): {e}", file=sys.stderr)
+            continue
+        if not text:
+            continue
+        if comp["tipus"] == "wtt":
+            ms = parse_wtt(text, comp)
+        else:
+            ms = []
+            for pos, tpl in wiki_templates(text, comp.get("sablon", "Davis Cup")):
+                ms += parse_tie_box(tpl, dict(comp, _text=text, _pos=pos))
+        out += [m for m in ms if parse_date(m["datum"]) >= NOW - timedelta(days=days)]
+    return out
+
+
 def get_rankings():
     out = {}
     for tour in ("atp", "wta"):
@@ -511,7 +747,10 @@ def build_ics(tournaments):
 
 def main():
     cfg = json.loads((ROOT / "forrasok.json").read_text(encoding="utf-8"))
+    GLOBAL_SKIP.extend(cfg.get("kizart_cimek", []))
     kw = re.compile(r"\b(" + "|".join(re.escape(k) for k in cfg["tenisz_kulcsszavak"]) + r")\b", re.I)
+    global TENNIS_KW
+    TENNIS_KW = kw
     news_age = timedelta(days=cfg["napok_hirek"])
     vid_age = timedelta(days=cfg["napok_videok"])
 
@@ -526,6 +765,8 @@ def main():
         try:
             if kind == "hir" and src.get("sitemap"):
                 return get_sitemap_news(src, news_age, prev)
+            if kind == "hir" and src.get("inews"):
+                return get_inews(src, news_age, prev)
             if kind == "hir":
                 return get_news(src, news_age, cfg.get("kizart_cimek", []), prev)
             return get_videos(src, vid_age, cfg["max_video_csatornankent"], kw)
@@ -557,6 +798,11 @@ def main():
     except Exception as e:
         meccsek = []
         hiba.append(f"Meccsek (ESPN): {e}")
+    try:
+        meccsek = sorted(meccsek + get_team_matches(cfg.get("csapat_meccsek", [])),
+                         key=lambda m: m["datum"], reverse=True)
+    except Exception as e:
+        hiba.append(f"Csapatversenyek (Wikipédia): {e}")
     try:
         ranglista = get_rankings()
     except Exception as e:

@@ -4,7 +4,10 @@
   "napok_videok": 21,
   "max_video_csatornankent": 6,
   "elozo_adat": "https://kingal07.github.io/tenisz-hirek/data.js",
-  "kizart_cimek": ["Hírek és Információ", "Tenisz hírek & eredmények", "Hírek & eredmények", "Hírek és eredmények"],
+  "kizart_cimek": ["Hírek és Információ", "Tenisz hírek & eredmények", "Hírek & eredmények", "Hírek és eredmények",
+                   "Privacy Policy", "Privacy Notice", "Cookie Policy", "Cookie Notice", "Terms of Use", "Terms of Service",
+                   "Terms and Conditions", "Terms & Conditions", "Accessibility Statement", "Contact Us", "About Us",
+                   "Adatvédelmi", "Adatkezelési", "Cookie-szabályzat", "Süti", "Impresszum", "Felhasználási feltételek"],
 
   "hirek": [
     { "nev": "TeniszVilág", "nyelv": "hu", "url": "https://www.teniszvilag.com/feed/" },
@@ -31,7 +34,43 @@
       "kizart": ["Giveaway", "Sweepstakes"],
       "kizart_minta": ["(?i)^(win an? |vote:|quiz:|poll:)"],
       "min_szavak": 5,
-      "kizart_leiras": ["The official website of the Women's Tennis Association"] }
+      "kizart_leiras": ["The official website of the Women's Tennis Association"] },
+
+    { "nev": "Nemzeti Sport", "nyelv": "hu", "url": "https://api.nemzetisport.hu/publicapi/hu/rss/nso/tenisz/articles" },
+    { "nev": "iNews", "nyelv": "hu", "inews": "https://inews.hu/sport/tenisz", "csak_tenisz": true,
+      "_megjegyzes": "Más magyar portálok (444, Index, Telex, 24.hu stb.) teniszcikkeit gyűjti; a kivonatban az eredeti portál neve áll." },
+    { "nev": "Sportime", "nyelv": "hu", "url": "https://sportime.hu/feed/", "csak_tenisz": true,
+      "_megjegyzes": "Csak összesített sporthírcsatornája van, ezért a teniszes cikkeket kulcsszavak alapján válogatja." },
+    { "nev": "Last Word On Tennis", "nyelv": "en", "url": "https://lastwordonsports.com/tennis/feed/" },
+    { "nev": "Tennis Now", "nyelv": "en", "url": "https://www.tennisnow.com/feed/" },
+    { "nev": "Sports Illustrated", "nyelv": "en", "google_news": "site:si.com/tennis", "google_nyelv": "en", "min_szavak": 4 },
+    { "nev": "Yahoo Sports", "nyelv": "en", "url": "https://sports.yahoo.com/tennis/rss/" },
+    { "nev": "Tennishead", "nyelv": "en", "url": "https://tennishead.net/feed/" },
+    { "nev": "Tennis Up To Date", "nyelv": "en", "url": "https://tennisuptodate.com/sitemap/news.xml" },
+    { "nev": "ESPN", "nyelv": "en", "google_news": "site:espn.com/tennis", "google_nyelv": "en", "min_szavak": 5,
+      "_szures": "Az ESPN-ről a Google Hírek játékos- és versenyoldalakat is ad; ezek nem cikkek.",
+      "kizart": ["Stats, News, Pictures", "Tournament Results", "Bio, Videos"],
+      "kizart_minta": ["(?i)(^|\\s)(schedule|scores|rankings|results|draw)$"] },
+    { "nev": "BBC Sport", "nyelv": "en", "url": "https://feeds.bbci.co.uk/sport/tennis/rss.xml" },
+    { "nev": "The Guardian", "nyelv": "en", "url": "https://www.theguardian.com/sport/tennis/rss",
+      "kizart": ["Sports quiz", "quiz of the week"] },
+    { "nev": "Bounces (Ben Rothenberg)", "nyelv": "en", "url": "https://www.benrothenberg.com/feed" },
+    { "nev": "Tennis365", "nyelv": "en", "url": "https://www.tennis365.com/feed/" }
+  ],
+
+  "_csapat_leiras": "Csapatversenyek eredményei a Wikipédiáról. A még nem létező lapokat a program csendben kihagyja.",
+  "csapat_meccsek": [
+    { "lap": "2026_Davis_Cup_Finals", "tipus": "kupa", "sablon": "Davis Cup", "nev": "Davis Kupa döntő 2026", "tura": "Davis",
+      "kat": "ferfi", "verseny_lista_nev": "Davis Kupa döntő 2026 (Final 8)", "link": "https://www.eredmenyek.com/tenisz/csapatok-ferfi/" },
+    { "lap": "2026_Billie_Jean_King_Cup_play-offs", "tipus": "kupa", "sablon": "Billie Jean King Cup", "nev": "BJK Kupa osztályozó 2026",
+      "tura": "BJK", "kat": "noi", "verseny_lista_nev": "Billie Jean King Kupa osztályozó 2026 (pl. USA–Magyarország)",
+      "link": "https://www.eredmenyek.com/tenisz/csapat-noi/" },
+    { "lap": "2026_World_Team_Tennis_season", "tipus": "wtt", "nev": "World Team Tennis 2026", "tura": "WTT",
+      "verseny_lista_nev": "World Team Tennis 2026", "link": "https://www.eredmenyek.com/tenisz/bemutato-csapat/" },
+    { "lap": "2027_Davis_Cup_Qualifiers_first_round", "tipus": "kupa", "sablon": "Davis Cup", "nev": "Davis Kupa selejtező 2027",
+      "tura": "Davis", "kat": "ferfi", "verseny_lista_nev": "Davis Kupa selejtező 1. kör", "link": "https://www.eredmenyek.com/tenisz/csapatok-ferfi/" },
+    { "lap": "2027_Billie_Jean_King_Cup_qualifying_round", "tipus": "kupa", "sablon": "Billie Jean King Cup", "nev": "BJK Kupa selejtező 2027",
+      "tura": "BJK", "kat": "noi", "verseny_lista_nev": "Billie Jean King Kupa selejtező", "link": "https://www.eredmenyek.com/tenisz/csapat-noi/" }
   ],
 
   "youtube": [
@@ -64,6 +103,7 @@
     { "nev": "Teniszfigyelő", "url": "https://www.facebook.com/teniszfigyelo", "rss": "" },
     { "nev": "tenyeresegyenes", "url": "https://www.facebook.com/tenyeresegyenes", "rss": "" },
     { "nev": "TeniszVilág", "url": "https://www.facebook.com/teniszvilag", "rss": "" },
+    { "nev": "Reddit – r/tennis", "url": "https://www.reddit.com/r/tennis/", "rss": "" },
     { "nev": "ilovetennis", "url": "https://www.facebook.com/ilovetennis.kozosseg", "rss": "" }
   ],
 

@@ -126,7 +126,7 @@
     <button data-tab="meccsek">Meccsek</button>
     <button data-tab="ranglista">Ranglista</button>
     <button data-tab="versenyek">Versenyek</button>
-    <button data-tab="facebook">Facebook</button>
+    <button data-tab="facebook">Közösség</button>
   </nav>
   <div class="search"><input id="q" type="search" placeholder="Keresés…" autocomplete="off" aria-label="Keresés"></div>
 </header>
@@ -337,7 +337,8 @@ function start() {
     ['noi', 'WTA 125 (Challenger női)', 'challenger-noi-egyeni/'], ['noi_paros', 'WTA 125 páros', 'challenger-noi-paros/'],
     ['ferfi', 'ITF férfi', 'itf-ferfi-egyeni/'], ['ferfi_paros', 'ITF férfi páros', 'itf-ferfi-paros/'],
     ['noi', 'ITF női', 'itf-noi-egyeni/'], ['noi_paros', 'ITF női páros', 'itf-noi-paros/'],
-    ['ferfi', 'Davis Kupa', 'csapatok-ferfi/'], ['noi', 'BJK Kupa', 'csapat-noi/'], ['vegyes', 'Vegyes páros', 'vegyesparos/']
+    ['ferfi', 'Davis Kupa', 'csapatok-ferfi/'], ['noi', 'BJK Kupa', 'csapat-noi/'], ['vegyes', 'Vegyes páros', 'vegyesparos/'],
+    ['mind', 'Bemutatók (pl. WTT)', 'bemutato-csapat/']
   ];
   const SZINTEK = [['mind', 'Minden szint'], ['Grand Slam', 'Grand Slam'], ['Finals', 'Finals'], ['1000', '1000'],
     ['500', '500'], ['250', '250'], ['125', 'WTA 125'], ['Csapat', 'Csapat']];
@@ -393,7 +394,7 @@ function start() {
       if (n >= shown) break;
       const m0 = ms[0];
       const cat = m0.tura === 'ATP' ? 'atp-egyeni' : 'wta-egyeni';
-      const statUrl = m0.ered ? `${EXT}${cat}/${m0.ered}/eredmenyek/` : (m0.szint === '125' ? EXT + 'challenger-noi-egyeni/' : EXT);
+      const statUrl = m0.ered ? `${EXT}${cat}/${m0.ered}/eredmenyek/` : (m0.ext || (m0.szint === '125' ? EXT + 'challenger-noi-egyeni/' : EXT));
       html += `<div class="ev"><b>${esc(m0.verseny)}</b><span class="tag">${esc(m0.tura)}</span><span class="tag ${m0.szint === 'Grand Slam' ? 'gs' : ''}">${esc(m0.szint)}</span>
         <a class="evlink" href="${statUrl}" target="_blank" rel="noopener">Statisztikák ↗</a>
         ${m0.ered ? `<a class="evlink" style="margin-left:0" href="${EXT}${cat}/${m0.ered}/${m0.szint === 'Finals' ? '' : 'sorsolas/'}" target="_blank" rel="noopener">Főtábla ↗</a>` : ''}</div>`;
@@ -407,7 +408,10 @@ function start() {
       ${html || `<div class="empty">${D_M.length ? 'Nincs találat.' : 'Az elmúlt héten nem volt ATP- vagy WTA-meccs (szezonszünet).'}</div>`}
       ${items.length > shown ? '<button class="chip more" data-more>Továbbiak</button>' : ''}
       <div class="section-title">Challenger, ITF, WTA 125 és csapatversenyek (eredmenyek.com)</div>
-      <div class="ext">${ext}</div>`;
+      <div class="ext">${ext}</div>
+      <div class="section-title">Élő eredmények, tornák</div>
+      <div class="ext"><a href="https://www.eredmenyek.com/tenisz/" target="_blank" rel="noopener">eredmenyek.com</a>
+        <a href="https://www.tennis.com/scores" target="_blank" rel="noopener">tennis.com</a></div>`;
   }
 
   // ---- Ranglista ----
@@ -429,7 +433,7 @@ function start() {
 
   function renderFacebook() {
     app.innerHTML = `
-      <p class="note" style="margin-top:0">A Facebook nem engedi automatikusan begyűjteni a posztokat, ezért ezek az oldalak egy kattintással nyílnak meg.</p>
+      <p class="note" style="margin-top:0">A Facebook és a Reddit nem engedi automatikusan begyűjteni a posztokat, ezért ezek az oldalak egy kattintással nyílnak meg.</p>
       <div class="list">${D.facebook.filter(f => hit(f.nev, f.url)).map(f => `
         <a class="fb" href="${esc(f.url)}" target="_blank" rel="noopener"><b>${esc(f.nev)}</b><span class="note">Megnyitás →</span></a>`).join('')}
       </div>`;
